@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.eggs/
+*.egg
+.venv/
+venv/
+env/
+
+# Django
+db.sqlite3
+*.duckdb
+*.duckdb.wal
+media/
+staticfiles/
+
+# Node/React
+node_modules/
+frontend/dist/
+frontend/build/
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+*.env
+
+# Data (large SSIM files — tracked via LFS or kept local)
+data/raw/*.ssim
+data/raw/*.csv
+
+# Claude
+.claude/
