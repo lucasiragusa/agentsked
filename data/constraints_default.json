@@ -1,0 +1,26 @@
+{
+  "min_ground_time": {
+    "A320": 45,
+    "A321": 50,
+    "default": 60
+  },
+  "curfews": [
+    {
+      "station": "LHR",
+      "no_departures_after": "23:00",
+      "no_arrivals_before": "06:00"
+    }
+  ],
+  "maintenance": {
+    "A320": {
+      "interval_days": 5,
+      "duration_hours": 48,
+      "stations": ["JED", "RUH"]
+    }
+  },
+  "connections": {
+    "min_connect_time_minutes": 60,
+    "max_circuity_ratio": 1.4,
+    "self_connect_only": true
+  }
+}

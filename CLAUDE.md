@@ -63,6 +63,9 @@ Schedule Data (DuckDB)
 ### Tech Stack
 - **Backend**: Python 3.12+, Django 5.x, Django REST Framework, DuckDB
 - **Frontend**: React 18+, TypeScript, Vite
+- **UI**: MUI (layout, panels, buttons, agent console), AG Grid (schedule table)
+- **Rotation Chart**: react-calendar-timeline (groups=aircraft, items=flights, custom itemRenderer for flight blocks)
+- **Styling**: Tailwind CSS as default; complement with plain CSS only when Tailwind can't express it (e.g., library overrides, complex animations). Never mix CSS-in-JS with Tailwind.
 - **Agent Runtime**: `claude-agent-sdk` (Python), custom MCP tools via `@tool` decorator
 - **Database**: DuckDB for schedule data (large SSIM files, fast analytics)
 

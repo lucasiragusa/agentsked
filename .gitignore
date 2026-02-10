@@ -45,5 +45,8 @@ Thumbs.db
 data/raw/*.ssim
 data/raw/*.csv
 
+# Worktree config (local per-worktree)
+.worktree-info
+
 # Claude
 .claude/
