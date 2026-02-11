@@ -51,6 +51,34 @@ def create_tables():
             unique_id VARCHAR NOT NULL
         )
     """)
+    _migrate_flights_table()
+
+
+def _migrate_flights_table():
+    """Add new columns to flights table (idempotent)."""
+    conn = get_connection()
+    new_columns = [
+        ("departure_terminal", "VARCHAR DEFAULT ''"),
+        ("arrival_terminal", "VARCHAR DEFAULT ''"),
+        ("departure_utc_variation", "VARCHAR DEFAULT ''"),
+        ("arrival_utc_variation", "VARCHAR DEFAULT ''"),
+        ("departure_timezone", "VARCHAR DEFAULT ''"),
+        ("arrival_timezone", "VARCHAR DEFAULT ''"),
+        ("aircraft_configuration", "VARCHAR DEFAULT ''"),
+        ("itinerary_variation_id", "VARCHAR DEFAULT ''"),
+        ("leg_sequence_number", "VARCHAR DEFAULT ''"),
+        ("operational_suffix", "VARCHAR DEFAULT ''"),
+        ("onward_airline", "VARCHAR DEFAULT ''"),
+        ("onward_flight_number", "VARCHAR DEFAULT ''"),
+        ("onward_rotation_layover", "VARCHAR DEFAULT ''"),
+        ("onward_operational_suffix", "VARCHAR DEFAULT ''"),
+        ("departure_utc", "TIMESTAMPTZ"),
+        ("arrival_utc", "TIMESTAMPTZ"),
+        ("arrival_date", "DATE"),
+        ("block_minutes", "INTEGER"),
+    ]
+    for col_name, col_def in new_columns:
+        conn.execute(f"ALTER TABLE flights ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
 
 
 def new_id() -> str:

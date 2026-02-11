@@ -239,3 +239,5 @@ Gantt rules:
 (Append learnings here when mistakes or clarifications arise. Each entry should be a single line with date prefix.)
 
 <!-- Example: 2026-02-10: SSIM times are always local, not UTC. Don't convert. -->
+2026-02-11: When user says "open <path>", run `open <path>` in bash to open in Finder — don't just list contents.
+2026-02-11: DuckDB does NOT have `initcap()`. Use `upper()`/`lower()` for case conversion. DuckDB's `strptime('%b')` is case-insensitive for month abbreviations, so no conversion needed for SSIM dates.

@@ -1,3 +1,5 @@
+import json
+
 from claude_agent_sdk import tool
 
 
@@ -16,5 +18,12 @@ from claude_agent_sdk import tool
     },
 )
 async def read_ssim(args):
-    # TODO: implement
-    return {"content": [{"type": "text", "text": "read_ssim not implemented yet"}]}
+    from schedules.ssim_parser import import_ssim
+
+    result = import_ssim(
+        file_path=args["file_path"],
+        airline_filter=args.get("airline_filter"),
+        date_start=args.get("date_start"),
+        date_end=args.get("date_end"),
+    )
+    return {"content": [{"type": "text", "text": json.dumps(result, indent=2)}]}

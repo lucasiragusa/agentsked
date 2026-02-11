@@ -44,6 +44,7 @@ Thumbs.db
 # Data (large SSIM files — tracked via LFS or kept local)
 data/raw/*.ssim
 data/raw/*.csv
+data/raw/*.dat
 
 # Worktree config (local per-worktree)
 .worktree-info
