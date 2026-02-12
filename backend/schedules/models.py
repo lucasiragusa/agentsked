@@ -6,19 +6,23 @@ from django.conf import settings
 
 
 _local = threading.local()
+_tables_ensured = False
 
 
 def get_connection() -> duckdb.DuckDBPyConnection:
     """Get a thread-local DuckDB connection (singleton per thread)."""
+    global _tables_ensured
     if not hasattr(_local, "conn") or _local.conn is None:
         settings.DUCKDB_PATH.parent.mkdir(parents=True, exist_ok=True)
         _local.conn = duckdb.connect(str(settings.DUCKDB_PATH))
+        if not _tables_ensured:
+            _ensure_tables(_local.conn)
+            _tables_ensured = True
     return _local.conn
 
 
-def create_tables():
-    """Create schedules and flights tables if they don't exist."""
-    conn = get_connection()
+def _ensure_tables(conn: duckdb.DuckDBPyConnection) -> None:
+    """Lazily create tables + migrate on first connection."""
     conn.execute("""
         CREATE TABLE IF NOT EXISTS schedules (
             id VARCHAR PRIMARY KEY,
@@ -51,12 +55,6 @@ def create_tables():
             unique_id VARCHAR NOT NULL
         )
     """)
-    _migrate_flights_table()
-
-
-def _migrate_flights_table():
-    """Add new columns to flights table (idempotent)."""
-    conn = get_connection()
     new_columns = [
         ("departure_terminal", "VARCHAR DEFAULT ''"),
         ("arrival_terminal", "VARCHAR DEFAULT ''"),
@@ -79,6 +77,11 @@ def _migrate_flights_table():
     ]
     for col_name, col_def in new_columns:
         conn.execute(f"ALTER TABLE flights ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+
+
+def create_tables():
+    """Create tables via get_connection() which handles it lazily."""
+    get_connection()
 
 
 def new_id() -> str:

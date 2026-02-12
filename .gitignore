@@ -51,3 +51,12 @@ data/raw/*.dat
 
 # Claude
 .claude/
+
+# Playwright MCP logs/screenshots
+.playwright-mcp/
+
+# Screenshots / debug images
+*.png
+
+# Design exploration scratch files
+frontend/design-exploration.html

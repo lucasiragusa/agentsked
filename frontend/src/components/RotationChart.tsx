@@ -2,6 +2,8 @@ import { useState, useEffect, useCallback, useMemo } from 'react'
 import Box from '@mui/material/Box'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
+import Snackbar from '@mui/material/Snackbar'
+import Alert from '@mui/material/Alert'
 import useFlights from '../hooks/useFlights'
 import CanvasGantt from './CanvasGantt'
 import GanttToolbar, { ZOOM_PRESETS } from './GanttToolbar'
@@ -24,7 +26,7 @@ interface RotationChartProps {
 export default function RotationChart({ scheduleId, onScheduleLoaded }: RotationChartProps) {
   const {
     groups, items, unrotatedFlights, dateRange,
-    loading, error, scheduleId: loadedId,
+    loading, error, scheduleId: loadedId, setItems, setGroups,
   } = useFlights(scheduleId)
 
   const [visibleStart, setVisibleStart] = useState<number | null>(null)
@@ -33,6 +35,85 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
   const [selectedItem, setSelectedItem] = useState<string | number | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null)
   const [collapsedFleets, setCollapsedFleets] = useState<Set<string>>(new Set())
+  const [snackbar, setSnackbar] = useState<{ open: boolean; message: string }>({ open: false, message: '' })
+
+  const handleItemMove = useCallback((sourceGroupId: string, targetGroupId: string, fromItemId?: string) => {
+    const srcLabel = groups.find(g => g.id === sourceGroupId)?.title ?? sourceGroupId
+    const tgtLabel = groups.find(g => g.id === targetGroupId)?.title ?? targetGroupId
+
+    setItems(prev => {
+      if (!fromItemId) {
+        // Full row swap (sidebar row drag)
+        return prev.map(it => {
+          if (it.group === sourceGroupId) return { ...it, group: targetGroupId }
+          if (it.group === targetGroupId) return { ...it, group: sourceGroupId }
+          return it
+        })
+      }
+      // Partial tail swap (puck drag)
+      const dragItem = prev.find(it => it.id === fromItemId)
+      if (!dragItem) return prev
+      const cutTime = dragItem.start_time
+      return prev.map(it => {
+        if (it.group === sourceGroupId && it.start_time >= cutTime) return { ...it, group: targetGroupId }
+        if (it.group === targetGroupId && it.start_time >= cutTime) return { ...it, group: sourceGroupId }
+        return it
+      })
+    })
+
+    setSnackbar({
+      open: true,
+      message: fromItemId
+        ? `Swapped tail: ${srcLabel} ↔ ${tgtLabel}`
+        : `Swapped lines: ${srcLabel} ↔ ${tgtLabel}`,
+    })
+  }, [groups, setItems])
+
+  const handleLineBreak = useCallback((sourceGroupId: string, fromItemId: string) => {
+    const srcGroup = groups.find(g => g.id === sourceGroupId)
+    if (!srcGroup) return
+    const acType = srcGroup._aircraftType
+    const fleet = fleetLabel(acType)
+
+    // Find next available index for this fleet
+    const fleetGroups = groups.filter(g => fleetLabel(g._aircraftType) === fleet && !g._isFleetHeader)
+    const nextIdx = fleetGroups.length + 1
+    const newId = `${sourceGroupId}-break-${Date.now()}`
+    const newTitle = `${fleet.replace('A', '')}-${nextIdx}`
+
+    const newGroup: GanttGroup = {
+      id: newId,
+      title: newTitle,
+      _aircraftType: acType,
+      _tailNumber: newId,
+      _isFleetHeader: false,
+    }
+
+    // Insert after last group of same fleet
+    setGroups(prev => {
+      const result = [...prev]
+      let insertIdx = result.length
+      for (let i = result.length - 1; i >= 0; i--) {
+        if (fleetLabel(result[i]._aircraftType) === fleet) { insertIdx = i + 1; break }
+      }
+      result.splice(insertIdx, 0, newGroup)
+      return result
+    })
+
+    // Move tail items to new group
+    setItems(prev => {
+      const dragItem = prev.find(it => it.id === fromItemId)
+      if (!dragItem) return prev
+      const cutTime = dragItem.start_time
+      return prev.map(it => {
+        if (it.group === sourceGroupId && it.start_time >= cutTime)
+          return { ...it, group: newId }
+        return it
+      })
+    })
+
+    setSnackbar({ open: true, message: `Broke line: ${srcGroup.title} → new ${newTitle}` })
+  }, [groups, setGroups, setItems])
 
   const toggleFleet = useCallback((fleet: string) => {
     setCollapsedFleets(prev => {
@@ -195,10 +276,27 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
         onItemDeselect={handleItemDeselect}
         onToggleFleet={toggleFleet}
         onGroupSelect={handleGroupSelect}
+        onItemMove={handleItemMove}
+        onLineBreak={handleLineBreak}
         onViewChange={handleViewChange}
       />
 
       <UnassignedPool flights={unrotatedFlights} />
+
+      <Snackbar
+        open={snackbar.open}
+        autoHideDuration={3000}
+        onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert
+          onClose={() => setSnackbar(s => ({ ...s, open: false }))}
+          severity="info"
+          sx={{ fontFamily: '"IBM Plex Mono", monospace', fontSize: '12px' }}
+        >
+          {snackbar.message}
+        </Alert>
+      </Snackbar>
     </Box>
   )
 }

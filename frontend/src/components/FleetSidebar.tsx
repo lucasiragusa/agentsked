@@ -59,7 +59,7 @@ function FleetSidebarInner({ group, onToggleFleet, onSelectRow }: FleetSidebarPr
         padding: '0 10px',
         fontFamily: '"IBM Plex Mono", monospace',
         fontSize: '11px',
-        cursor: onSelectRow ? 'pointer' : 'default',
+        cursor: onSelectRow ? 'pointer' : undefined,
       }}
     >
       <span style={{ color: '#E8ECF4', fontWeight: 500, minWidth: '50px', fontSize: '12px' }}>

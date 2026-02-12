@@ -7,11 +7,13 @@ class SchedulesConfig(AppConfig):
     name = "schedules"
 
     def ready(self):
-        # With autoreload, Django spawns two processes. Only create tables
-        # in the child (RUN_MAIN=true) to avoid DuckDB lock conflicts.
-        # In production/tests (no RUN_MAIN set), always run.
-        if os.environ.get("RUN_MAIN", "true") == "true":
-            from schedules.models import _migrate_flights_table, create_tables
+        # Django autoreload spawns TWO processes: parent (watcher) and child
+        # (server). Both call ready(). DuckDB only allows one writer.
+        # RUN_MAIN is only set to "true" in the child process.
+        # Skip in parent so it never touches DuckDB — child handles it.
+        # For non-autoreload (--noreload, tests, wsgi), get_connection()
+        # lazily creates tables on first access.
+        if os.environ.get("RUN_MAIN") == "true":
+            from schedules.models import create_tables
 
             create_tables()
-            _migrate_flights_table()

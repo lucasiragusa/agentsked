@@ -4,3 +4,31 @@ html, body, #root {
   height: 100%;
   margin: 0;
 }
+
+/* Gantt sidebar scrollbar — thin teal track that fades in on hover */
+.gantt-sidebar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 229, 204, 0.2) transparent;
+}
+.gantt-sidebar:hover {
+  scrollbar-color: rgba(0, 229, 204, 0.35) rgba(255, 255, 255, 0.04);
+}
+.gantt-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+.gantt-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.gantt-sidebar:hover::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+}
+.gantt-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(0, 229, 204, 0.2);
+  border-radius: 3px;
+}
+.gantt-sidebar:hover::-webkit-scrollbar-thumb {
+  background: rgba(0, 229, 204, 0.35);
+}
+.gantt-sidebar::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 229, 204, 0.5);
+}
