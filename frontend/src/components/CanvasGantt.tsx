@@ -22,6 +22,7 @@ interface Props {
   onItemSelect: (id: string) => void
   onItemDeselect: () => void
   onToggleFleet: (fleet: string) => void
+  onGroupSelect: (groupId: string) => void
   onViewChange?: (start: number, end: number, zoom: string) => void
 }
 
@@ -62,7 +63,7 @@ function formatGroundTime(minutes: number): string {
 export default function CanvasGantt({
   groups, items, initialStart, initialEnd,
   selectedItems, onItemSelect, onItemDeselect,
-  onToggleFleet, onViewChange,
+  onToggleFleet, onGroupSelect, onViewChange,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -576,7 +577,11 @@ export default function CanvasGantt({
         <div style={{ height: totalH }}>
           {groups.map(g => (
             <div key={g.id} style={{ height: ROW_H, borderBottom: '1px solid rgba(255,255,255,0.04)' }}>
-              <FleetSidebar group={g} onToggleFleet={g._isFleetHeader ? () => onToggleFleet(g.title as string) : undefined} />
+              <FleetSidebar
+                group={g}
+                onToggleFleet={g._isFleetHeader ? () => onToggleFleet(g.title as string) : undefined}
+                onSelectRow={!g._isFleetHeader ? () => onGroupSelect(g.id) : undefined}
+              />
             </div>
           ))}
         </div>

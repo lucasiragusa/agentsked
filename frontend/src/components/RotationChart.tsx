@@ -31,6 +31,7 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
   const [visibleEnd, setVisibleEnd] = useState<number | null>(null)
   const [activeZoom, setActiveZoom] = useState('3D')
   const [selectedItem, setSelectedItem] = useState<string | number | null>(null)
+  const [selectedGroup, setSelectedGroup] = useState<string | null>(null)
   const [collapsedFleets, setCollapsedFleets] = useState<Set<string>>(new Set())
 
   const toggleFleet = useCallback((fleet: string) => {
@@ -121,19 +122,29 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
     setActiveZoom(zoom)
   }, [])
 
-  const handleItemSelect = useCallback((id: string) => setSelectedItem(id), [])
-  const handleItemDeselect = useCallback(() => setSelectedItem(null), [])
+  const handleItemSelect = useCallback((id: string) => {
+    setSelectedItem(id)
+    setSelectedGroup(null)
+  }, [])
 
-  // Selection: highlight full rotation chain
+  const handleItemDeselect = useCallback(() => {
+    setSelectedItem(null)
+    setSelectedGroup(null)
+  }, [])
+
+  const handleGroupSelect = useCallback((groupId: string) => {
+    setSelectedGroup(groupId)
+    setSelectedItem(null)
+  }, [])
+
+  // Selection: single puck, or all items in a group (row header click)
   const selectedItems = useMemo(() => {
-    if (!selectedItem) return [] as (string | number)[]
-    const item = items.find(it => it.id === selectedItem)
-    if (item?._flight?.rotation_id) {
-      const rotId = item._flight.rotation_id
-      return items.filter(it => it._flight?.rotation_id === rotId).map(it => it.id)
+    if (selectedGroup) {
+      return items.filter(it => it.group === selectedGroup).map(it => it.id)
     }
-    return [selectedItem]
-  }, [selectedItem, items])
+    if (selectedItem) return [selectedItem]
+    return [] as (string | number)[]
+  }, [selectedItem, selectedGroup, items])
 
   if (loading) {
     return (
@@ -183,6 +194,7 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
         onItemSelect={handleItemSelect}
         onItemDeselect={handleItemDeselect}
         onToggleFleet={toggleFleet}
+        onGroupSelect={handleGroupSelect}
         onViewChange={handleViewChange}
       />
 

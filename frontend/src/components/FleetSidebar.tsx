@@ -4,9 +4,10 @@ import type { GanttGroup } from '../types'
 interface FleetSidebarProps {
   group: GanttGroup
   onToggleFleet?: () => void
+  onSelectRow?: () => void
 }
 
-function FleetSidebarInner({ group, onToggleFleet }: FleetSidebarProps) {
+function FleetSidebarInner({ group, onToggleFleet, onSelectRow }: FleetSidebarProps) {
   if (group._isFleetHeader) {
     const collapsed = group._collapsed
     const count = group._fleetCount ?? 0
@@ -48,15 +49,19 @@ function FleetSidebarInner({ group, onToggleFleet }: FleetSidebarProps) {
   const utilPct = group._utilizationPct ?? 0
 
   return (
-    <div style={{
-      display: 'flex',
-      alignItems: 'center',
-      gap: '8px',
-      height: '100%',
-      padding: '0 10px',
-      fontFamily: '"IBM Plex Mono", monospace',
-      fontSize: '11px',
-    }}>
+    <div
+      onClick={onSelectRow}
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        height: '100%',
+        padding: '0 10px',
+        fontFamily: '"IBM Plex Mono", monospace',
+        fontSize: '11px',
+        cursor: onSelectRow ? 'pointer' : 'default',
+      }}
+    >
       <span style={{ color: '#E8ECF4', fontWeight: 500, minWidth: '50px', fontSize: '12px' }}>
         {group.title as string}
       </span>
