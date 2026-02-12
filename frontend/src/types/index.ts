@@ -16,6 +16,10 @@ export interface Flight {
   tail_number: string | null
   modified_by: string
   unique_id: string
+  departure_utc: string | null
+  arrival_utc: string | null
+  arrival_date: string | null
+  block_minutes: number | null
 }
 
 export interface Schedule {
@@ -34,4 +38,34 @@ export interface ToolCall {
   input: Record<string, unknown>
   output: Record<string, unknown> | null
   status: 'pending' | 'running' | 'completed' | 'failed'
+}
+
+export interface GanttGroup {
+  [key: string]: unknown
+  id: string
+  title: string
+  _aircraftType: string
+  _tailNumber: string
+  _isFleetHeader: boolean
+  _fleetCount?: number
+  _collapsed?: boolean
+  _utilizationPct?: number
+  _blockMinutes?: number
+}
+
+export interface GanttItem {
+  [key: string]: unknown
+  id: string
+  group: string
+  title: string
+  start_time: number
+  end_time: number
+  canMove: boolean
+  canResize: boolean
+  canChangeGroup: boolean
+  _flight?: Flight
+  _type: 'flight' | 'ground' | 'maintenance'
+  _station?: string
+  _gapMinutes?: number
+  _belowMinimum?: boolean
 }

@@ -241,3 +241,6 @@ Gantt rules:
 <!-- Example: 2026-02-10: SSIM times are always local, not UTC. Don't convert. -->
 2026-02-11: When user says "open <path>", run `open <path>` in bash to open in Finder — don't just list contents.
 2026-02-11: DuckDB does NOT have `initcap()`. Use `upper()`/`lower()` for case conversion. DuckDB's `strptime('%b')` is case-insensitive for month abbreviations, so no conversion needed for SSIM dates.
+2026-02-12: Always check `.worktree-info` at the repo root for correct ports. Each worktree/channel has its own FRONTEND_PORT and BACKEND_PORT. Do NOT hardcode ports — read them from `.worktree-info`. Channel2 uses frontend=3042, backend=8042.
+2026-02-12: DuckDB allows only ONE writer process. Django autoreload spawns two processes that both call `apps.ready()`. Use `--noreload` when running the dev server, or catch `duckdb.IOException` in `apps.py:ready()`. Each worktree has its own `data/agentsked.duckdb` — copy from channel1 if empty.
+2026-02-12: Flight data fields from API: `departure_utc`/`arrival_utc` are ISO 8601 strings ("2026-02-15T21:05:00Z"), `block_minutes` is int, `rotation_id` and `tail_number` are set after rotation building. Aircraft types: "321", "32A" (=A320). Tail format: "V-321-001".

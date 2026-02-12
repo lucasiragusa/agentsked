@@ -16,6 +16,7 @@
     "@tailwindcss/vite": "^4.1.18",
     "ag-grid-community": "^35.0.1",
     "ag-grid-react": "^35.0.1",
+    "dayjs": "^1.11.19",
     "interactjs": "^1.10.27",
     "react": "^19.2.0",
     "react-calendar-timeline": "^0.30.0-beta.4",
