@@ -235,25 +235,46 @@ export default function CanvasGantt({
         ctx.fillRect(x, iy + ITEM_H - 3, w, 3)
         ctx.restore()
 
-        // Text label
-        if (w > 60) {
-          const fl = item._flight
-          let label = ''
-          if (w > 140) label = `${fl?.flight_number ?? ''} ${fl?.departure_station ?? ''}-${fl?.arrival_station ?? ''}`
-          else if (w > 80) label = `${fl?.departure_station ?? ''}-${fl?.arrival_station ?? ''}`
-          else label = `${fl?.departure_station ?? ''}`
+        // Text label — adaptive layout by puck width
+        const fl = item._flight
+        const dep = fl?.departure_station ?? ''
+        const arr = fl?.arrival_station ?? ''
 
-          if (label) {
-            ctx.fillStyle = '#E8ECF4'
-            ctx.font = `500 ${w > 120 ? 11 : 10}px "IBM Plex Mono", monospace`
-            ctx.textAlign = 'center'
-            ctx.textBaseline = 'middle'
-            ctx.save()
-            ctx.beginPath()
-            ctx.rect(x + 3, iy, w - 6, ITEM_H - 3)
-            ctx.clip()
-            ctx.fillText(label, x + w / 2, iy + (ITEM_H - 3) / 2)
-            ctx.restore()
+        if (w > 80) {
+          // Horizontal: "SV 0123 RUH-FCO" or "RUH-FCO"
+          const label = w > 140
+            ? `${fl?.flight_number ?? ''} ${dep}-${arr}`
+            : `${dep}-${arr}`
+          ctx.fillStyle = '#E8ECF4'
+          ctx.font = `500 ${w > 120 ? 11 : 10}px "IBM Plex Mono", monospace`
+          ctx.textAlign = 'center'
+          ctx.textBaseline = 'middle'
+          ctx.save()
+          ctx.beginPath()
+          ctx.rect(x + 3, iy, w - 6, ITEM_H - 3)
+          ctx.clip()
+          ctx.fillText(label, x + w / 2, iy + (ITEM_H - 3) / 2)
+          ctx.restore()
+        } else if (w > 28 && dep && arr) {
+          // Vertical stacked: departure letters on left, arrival on right
+          const fontSize = Math.min(10, Math.max(7, Math.floor(w / 4)))
+          const lineH = fontSize + 1
+          ctx.font = `600 ${fontSize}px "IBM Plex Mono", monospace`
+          ctx.fillStyle = '#E8ECF4'
+          ctx.textBaseline = 'middle'
+          const bodyH = ITEM_H - 3
+          const textBlockH = Math.max(dep.length, arr.length) * lineH
+          const startY = iy + (bodyH - textBlockH) / 2 + lineH / 2
+
+          // Departure on left
+          ctx.textAlign = 'left'
+          for (let ci = 0; ci < dep.length; ci++) {
+            ctx.fillText(dep[ci], x + 4, startY + ci * lineH)
+          }
+          // Arrival on right
+          ctx.textAlign = 'right'
+          for (let ci = 0; ci < arr.length; ci++) {
+            ctx.fillText(arr[ci], x + w - 4, startY + ci * lineH)
           }
         }
 
