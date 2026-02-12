@@ -6,7 +6,9 @@ const ROW_H = 44
 const ITEM_H = 35
 const ITEM_PAD = Math.floor((ROW_H - ITEM_H) / 2)
 const SIDEBAR_W = 140
-const HEADER_H = 40
+const HEADER_DATE_H = 22
+const HEADER_TIME_H = 22
+const HEADER_H = HEADER_DATE_H + HEADER_TIME_H
 const DAY = 86400000
 const HOUR = 3600000
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
@@ -41,15 +43,20 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath()
 }
 
-function formatHeaderTime(ms: number, interval: number): string {
+function formatTime(ms: number): string {
   const d = new Date(ms)
-  if (interval >= DAY) {
-    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
-  }
-  if (interval >= 6 * HOUR) {
-    return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${String(d.getUTCHours()).padStart(2,'0')}:00`
-  }
-  return `${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`
+  return `${String(d.getUTCHours()).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')}`
+}
+
+function formatDate(ms: number): string {
+  const d = new Date(ms)
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+}
+
+function formatGroundTime(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = Math.round(minutes % 60)
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}` : `${m}m`
 }
 
 export default function CanvasGantt({
@@ -128,16 +135,50 @@ export default function CanvasGantt({
     const firstGrid = Math.ceil(vStart / gridInterval) * gridInterval
 
     const drawHeader = () => {
+      // Background
       ctx.fillStyle = '#131B2E'
       ctx.fillRect(0, 0, W, HEADER_H)
-      ctx.font = '11px "IBM Plex Mono", monospace'
-      ctx.textAlign = 'center'
+
+      // --- Top row: date labels (one per day, centered in day span) ---
+      const firstDay = Math.floor(vStart / DAY) * DAY
+      ctx.font = '500 11px "IBM Plex Mono", monospace'
       ctx.textBaseline = 'middle'
+      ctx.textAlign = 'center'
+      for (let d = firstDay; d <= vEnd; d += DAY) {
+        const dayLeft = Math.max(0, (d - vStart) / msPerPx)
+        const dayRight = Math.min(W, (d + DAY - vStart) / msPerPx)
+        if (dayRight <= 0 || dayLeft >= W) continue
+        const cx = (dayLeft + dayRight) / 2
+        ctx.fillStyle = '#E8ECF4'
+        ctx.fillText(formatDate(d), cx, HEADER_DATE_H / 2)
+        // Day boundary line
+        if (d > vStart) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.12)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          ctx.moveTo(dayLeft, 0)
+          ctx.lineTo(dayLeft, H)
+          ctx.stroke()
+        }
+      }
+
+      // Separator between date and time rows
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(0, HEADER_DATE_H)
+      ctx.lineTo(W, HEADER_DATE_H)
+      ctx.stroke()
+
+      // --- Bottom row: time labels ---
+      ctx.font = '11px "IBM Plex Mono", monospace'
+      ctx.fillStyle = '#8892A8'
       for (let t = firstGrid; t <= vEnd; t += gridInterval) {
         const gx = (t - vStart) / msPerPx
-        ctx.fillStyle = '#8892A8'
-        ctx.fillText(formatHeaderTime(t, gridInterval), gx, HEADER_H / 2)
+        ctx.fillText(formatTime(t), gx, HEADER_DATE_H + HEADER_TIME_H / 2)
       }
+
+      // Bottom border
       ctx.strokeStyle = 'rgba(255,255,255,0.1)'
       ctx.beginPath()
       ctx.moveTo(0, HEADER_H)
@@ -279,6 +320,48 @@ export default function CanvasGantt({
         }
 
         ctx.globalAlpha = 1
+      }
+
+      // --- Ground time indicators between consecutive pucks ---
+      ctx.globalAlpha = 1
+      for (let j = 0; j < groupItems.length - 1; j++) {
+        const prev = groupItems[j]
+        const next = groupItems[j + 1]
+        if (prev.end_time >= next.start_time) continue // overlapping
+        if (next.start_time < vStart || prev.end_time > vEnd) continue // off-screen
+
+        const gapStartPx = (prev.end_time - vStart) / msPerPx
+        const gapEndPx = (next.start_time - vStart) / msPerPx
+        const gapW = gapEndPx - gapStartPx
+        if (gapW < 16) continue // too narrow
+
+        const gapMinutes = (next.start_time - prev.end_time) / 60000
+        const station = prev._flight?.arrival_station ?? ''
+        const cx = (gapStartPx + gapEndPx) / 2
+        const cy = iy + ITEM_H / 2
+
+        // Warning color for short ground times (< 45 min)
+        let labelColor = '#5A6478'
+        if (gapMinutes < 30) labelColor = '#FF6B4A'
+        else if (gapMinutes < 45) labelColor = '#FFB800'
+
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'middle'
+
+        if (gapW > 50 && station) {
+          // Two lines: station + duration
+          ctx.font = '500 9px "IBM Plex Mono", monospace'
+          ctx.fillStyle = '#8892A8'
+          ctx.fillText(station, cx, cy - 6)
+          ctx.font = '9px "IBM Plex Mono", monospace'
+          ctx.fillStyle = labelColor
+          ctx.fillText(formatGroundTime(gapMinutes), cx, cy + 6)
+        } else if (gapW > 28) {
+          // Single line: duration only
+          ctx.font = '8px "IBM Plex Mono", monospace'
+          ctx.fillStyle = labelColor
+          ctx.fillText(formatGroundTime(gapMinutes), cx, cy)
+        }
       }
     }
 
