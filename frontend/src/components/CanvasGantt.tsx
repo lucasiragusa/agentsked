@@ -503,16 +503,24 @@ export default function CanvasGantt({
         const prev = groupItems[j]
         const next = groupItems[j + 1]
         if (prev.end_time >= next.start_time) continue // overlapping
-        if (next.start_time < vStart || prev.end_time > vEnd) continue // off-screen
+        if (next.start_time < vStart && prev.end_time < vStart) continue // both off left
+        if (prev.end_time > vEnd && next.start_time > vEnd) continue // both off right
 
-        const gapStartPx = (prev.end_time - vStart) / msPerPx
-        const gapEndPx = (next.start_time - vStart) / msPerPx
+        // True center in px (stable — doesn't move relative to pucks)
+        const trueCenterPx = ((prev.end_time + next.start_time) / 2 - vStart) / msPerPx
+
+        // Visible gap bounds (for width check and clamping)
+        const gapStartPx = (Math.max(prev.end_time, vStart) - vStart) / msPerPx
+        const gapEndPx = (Math.min(next.start_time, vEnd) - vStart) / msPerPx
         const gapW = gapEndPx - gapStartPx
         if (gapW < 16) continue // too narrow
 
         const gapMinutes = (next.start_time - prev.end_time) / 60000
         const station = prev._flight?.arrival_station ?? ''
-        const cx = (gapStartPx + gapEndPx) / 2
+
+        // Clamp label to visible gap with padding so it doesn't touch puck edges
+        const PAD = 20
+        const cx = Math.max(gapStartPx + PAD, Math.min(gapEndPx - PAD, trueCenterPx))
         const cy = iy + ITEM_H / 2
 
         // Warning color for short ground times (< 45 min)
@@ -531,11 +539,54 @@ export default function CanvasGantt({
           ctx.font = '9px "IBM Plex Mono", monospace'
           ctx.fillStyle = labelColor
           ctx.fillText(formatGroundTime(gapMinutes), cx, cy + 6)
+        } else if (gapW > 28 && station) {
+          // Two lines, smaller: station + duration
+          ctx.font = '500 7px "IBM Plex Mono", monospace'
+          ctx.fillStyle = '#8892A8'
+          ctx.fillText(station, cx, cy - 5)
+          ctx.font = '7px "IBM Plex Mono", monospace'
+          ctx.fillStyle = labelColor
+          ctx.fillText(formatGroundTime(gapMinutes), cx, cy + 5)
         } else if (gapW > 28) {
-          // Single line: duration only
+          // Single line: duration only (no station info)
           ctx.font = '8px "IBM Plex Mono", monospace'
           ctx.fillStyle = labelColor
           ctx.fillText(formatGroundTime(gapMinutes), cx, cy)
+        }
+      }
+
+      // --- Station indicator before first puck / after last puck on row ---
+      if (groupItems.length > 0) {
+        const first = groupItems[0]
+        if (first.start_time > vStart) {
+          const gapEndPx = (first.start_time - vStart) / msPerPx
+          if (gapEndPx > 20) {
+            const station = first._flight?.departure_station ?? ''
+            if (station) {
+              const cy = iy + ITEM_H / 2
+              ctx.textAlign = 'right'
+              ctx.textBaseline = 'middle'
+              ctx.font = gapEndPx > 50 ? '500 9px "IBM Plex Mono", monospace' : '500 7px "IBM Plex Mono", monospace'
+              ctx.fillStyle = '#5A6478'
+              ctx.fillText(station, gapEndPx - 4, cy)
+            }
+          }
+        }
+        const last = groupItems[groupItems.length - 1]
+        if (last.end_time < vEnd) {
+          const gapStartPx = (last.end_time - vStart) / msPerPx
+          const gapW = W - gapStartPx
+          if (gapW > 20) {
+            const station = last._flight?.arrival_station ?? ''
+            if (station) {
+              const cy = iy + ITEM_H / 2
+              ctx.textAlign = 'left'
+              ctx.textBaseline = 'middle'
+              ctx.font = gapW > 50 ? '500 9px "IBM Plex Mono", monospace' : '500 7px "IBM Plex Mono", monospace'
+              ctx.fillStyle = '#5A6478'
+              ctx.fillText(station, gapStartPx + 4, cy)
+            }
+          }
         }
       }
     }
@@ -1036,6 +1087,11 @@ export default function CanvasGantt({
           canvas.style.cursor = 'grabbing'
         } else if (g.hitItem) {
           // Horizontal drag on a puck → panning
+          g.state = 'panning'
+          panAnchor.current = { x: g.startX, startMs: viewRef.current.start, endMs: viewRef.current.end }
+          canvas.style.cursor = 'grabbing'
+        } else if (e.metaKey || e.ctrlKey) {
+          // Modifier + empty space drag → pan
           g.state = 'panning'
           panAnchor.current = { x: g.startX, startMs: viewRef.current.start, endMs: viewRef.current.end }
           canvas.style.cursor = 'grabbing'
