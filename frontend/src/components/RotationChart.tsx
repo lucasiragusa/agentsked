@@ -36,6 +36,7 @@ export default function RotationChart({ scheduleId, onScheduleLoaded, highlighte
   const [selectedItem, setSelectedItem] = useState<string | number | null>(null)
   const [selectedGroup, setSelectedGroup] = useState<string | null>(null)
   const [collapsedFleets, setCollapsedFleets] = useState<Set<string>>(new Set())
+  const [marqueeIds, setMarqueeIds] = useState<string[]>([])
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string }>({ open: false, message: '' })
 
   // Auto-remove empty rows after moves
@@ -217,26 +218,63 @@ export default function RotationChart({ scheduleId, onScheduleLoaded, highlighte
   const handleItemSelect = useCallback((id: string) => {
     setSelectedItem(id)
     setSelectedGroup(null)
+    setMarqueeIds([])
   }, [])
 
   const handleItemDeselect = useCallback(() => {
     setSelectedItem(null)
     setSelectedGroup(null)
+    setMarqueeIds([])
   }, [])
 
   const handleGroupSelect = useCallback((groupId: string) => {
     setSelectedGroup(groupId)
     setSelectedItem(null)
+    setMarqueeIds([])
   }, [])
 
-  // Selection: single puck, or all items in a group (row header click)
+  const handleMultiSelect = useCallback((itemIds: string[]) => {
+    setMarqueeIds(itemIds)
+    setSelectedItem(null)
+    setSelectedGroup(null)
+  }, [])
+
+  const handleMultiItemMove = useCallback((sourceGroupId: string, targetGroupId: string, itemIds: string[]) => {
+    const selectedSet = new Set(itemIds)
+    setItems(prev => {
+      const selected = prev.filter(it => selectedSet.has(it.id))
+      if (selected.length === 0) return prev
+      const groupStart = Math.min(...selected.map(it => it.start_time))
+      const groupEnd = Math.max(...selected.map(it => it.end_time))
+
+      // Find overlapping items on target row (for swap)
+      const overlapIds = new Set(
+        prev.filter(it =>
+          it.group === targetGroupId &&
+          it.start_time < groupEnd &&
+          it.end_time > groupStart
+        ).map(it => it.id)
+      )
+
+      return prev.map(it => {
+        if (selectedSet.has(it.id)) return { ...it, group: targetGroupId }
+        if (overlapIds.has(it.id)) return { ...it, group: sourceGroupId }
+        return it
+      })
+    })
+    setMarqueeIds([])
+    setSnackbar({ open: true, message: `Moved ${itemIds.length} flights` })
+  }, [setItems])
+
+  // Selection: marquee group, single puck, or all items in a group (row header click)
   const selectedItems = useMemo(() => {
+    if (marqueeIds.length > 0) return marqueeIds
     if (selectedGroup) {
       return items.filter(it => it.group === selectedGroup).map(it => it.id)
     }
     if (selectedItem) return [selectedItem]
     return [] as (string | number)[]
-  }, [selectedItem, selectedGroup, items])
+  }, [selectedItem, selectedGroup, marqueeIds, items])
 
   if (loading) {
     return (
@@ -290,7 +328,10 @@ export default function RotationChart({ scheduleId, onScheduleLoaded, highlighte
         onGroupSelect={handleGroupSelect}
         onItemMove={handleItemMove}
         onLineBreak={handleLineBreak}
+        onMultiSelect={handleMultiSelect}
+        onMultiItemMove={handleMultiItemMove}
         onViewChange={handleViewChange}
+        marqueeIds={marqueeIds}
       />
 
       <UnassignedPool flights={unrotatedFlights} />

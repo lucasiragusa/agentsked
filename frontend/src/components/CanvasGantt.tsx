@@ -28,7 +28,10 @@ interface Props {
   onGroupSelect: (groupId: string) => void
   onItemMove: (sourceGroupId: string, targetGroupId: string, fromItemId?: string) => void
   onLineBreak: (sourceGroupId: string, fromItemId: string) => void
+  onMultiSelect: (itemIds: string[]) => void
+  onMultiItemMove: (sourceGroupId: string, targetGroupId: string, itemIds: string[]) => void
   onViewChange?: (start: number, end: number, zoom: string) => void
+  marqueeIds: string[]
 }
 
 function zoomLabel(span: number): string {
@@ -91,6 +94,69 @@ function findValidDropRows(
   return valid
 }
 
+/** For multi-puck drag: find rows where station continuity holds at both ends */
+function findValidDropRowsForGroup(
+  selectedIds: Set<string>,
+  sourceGroupId: string,
+  groups: GanttGroup[],
+  itemsByGroup: Map<string, GanttItem[]>,
+): Set<number> {
+  const sourceItems = itemsByGroup.get(sourceGroupId) ?? []
+  const selected = sourceItems
+    .filter(it => selectedIds.has(it.id))
+    .sort((a, b) => a.start_time - b.start_time)
+  if (selected.length === 0) return new Set()
+
+  const groupDep = selected[0]._flight?.departure_station
+  const groupArr = selected[selected.length - 1]._flight?.arrival_station
+  const groupStart = selected[0].start_time
+  const groupEnd = selected[selected.length - 1].end_time
+  if (!groupDep || !groupArr) return new Set()
+
+  const valid = new Set<number>()
+  for (let i = 0; i < groups.length; i++) {
+    const g = groups[i]
+    if (g._isFleetHeader || g.id === sourceGroupId) continue
+    const rowItems = itemsByGroup.get(g.id) ?? []
+
+    const overlapping = rowItems.filter(it => it.start_time < groupEnd && it.end_time > groupStart)
+    let prev: GanttItem | null = null
+    let next: GanttItem | null = null
+    for (const it of rowItems) {
+      if (!overlapping.includes(it) && it.end_time <= groupStart) prev = it
+      if (!next && !overlapping.includes(it) && it.start_time >= groupEnd) next = it
+    }
+
+    if (overlapping.length === 0) {
+      // Case 1: empty target region
+      const depOk = !prev || prev._flight?.arrival_station === groupDep
+      const arrOk = !next || groupArr === next._flight?.departure_station
+      if (depOk && arrOk) valid.add(i)
+    } else {
+      // Case 2: check interface match
+      const sorted = [...overlapping].sort((a, b) => a.start_time - b.start_time)
+      const targetDep = sorted[0]._flight?.departure_station
+      const targetArr = sorted[sorted.length - 1]._flight?.arrival_station
+      if (targetDep === groupDep && targetArr === groupArr) {
+        // Case 2A: compatible — verify swapped pucks fit on source row
+        let srcPrev: GanttItem | null = null
+        let srcNext: GanttItem | null = null
+        for (const it of sourceItems) {
+          if (!selectedIds.has(it.id) && it.end_time <= groupStart) srcPrev = it
+          if (!srcNext && !selectedIds.has(it.id) && it.start_time >= groupEnd) srcNext = it
+        }
+        const swapStart = sorted[0].start_time
+        const swapEnd = sorted[sorted.length - 1].end_time
+        const srcTimeOk = (!srcPrev || srcPrev.end_time <= swapStart) && (!srcNext || swapEnd <= srcNext.start_time)
+        const tgtTimeOk = (!prev || prev.end_time <= groupStart) && (!next || groupEnd <= next.start_time)
+        if (srcTimeOk && tgtTimeOk) valid.add(i)
+      }
+      // Case 2B: incompatible → skip
+    }
+  }
+  return valid
+}
+
 /** Compute item IDs from dragItem onward in its group */
 function computeTailIds(
   dragItem: GanttItem,
@@ -110,7 +176,8 @@ function computeTailIds(
 export default function CanvasGantt({
   groups, items, initialStart, initialEnd,
   selectedItems, highlightedItems = [], onItemSelect, onItemDeselect,
-  onToggleFleet, onGroupSelect, onItemMove, onLineBreak, onViewChange,
+  onToggleFleet, onGroupSelect, onItemMove, onLineBreak, onMultiSelect, onMultiItemMove, onViewChange,
+  marqueeIds,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const sidebarRef = useRef<HTMLDivElement>(null)
@@ -121,7 +188,7 @@ export default function CanvasGantt({
   const rafId = useRef(0)
   const panAnchor = useRef({ x: 0, startMs: 0, endMs: 0 })
   const dragRef = useRef<{
-    mode: 'puck' | 'row'
+    mode: 'puck' | 'row' | 'multi'
     item: GanttItem | null
     sourceGroupId: string
     originRow: number
@@ -130,8 +197,9 @@ export default function CanvasGantt({
     tailItemIds: Set<string> | null
   } | null>(null)
   const gestureRef = useRef({
-    state: 'idle' as 'idle' | 'pending' | 'panning' | 'dragging-puck' | 'dragging-row',
+    state: 'idle' as 'idle' | 'pending' | 'panning' | 'selecting' | 'dragging-puck' | 'dragging-row' | 'dragging-multi',
     startX: 0, startY: 0,
+    selectEndX: 0, selectEndY: 0,
     hitItem: null as GanttItem | null,
     hitGroupId: '', hitRow: -1,
     hitType: 'canvas' as 'canvas' | 'sidebar',
@@ -163,6 +231,7 @@ export default function CanvasGantt({
   }, [items])
 
   const selectedSet = useMemo(() => new Set(selectedItems), [selectedItems])
+  const marqueeSet = useMemo(() => new Set(marqueeIds), [marqueeIds])
   const highlightedSet = useMemo(() => new Set(highlightedItems), [highlightedItems])
 
   const { dataStart, dataEnd } = useMemo(() => {
@@ -335,6 +404,7 @@ export default function CanvasGantt({
         const drag = dragRef.current
         let alpha = 1
         if (drag?.mode === 'puck' && drag.tailItemIds?.has(item.id)) alpha = 0.25
+        else if (drag?.mode === 'multi' && drag.tailItemIds?.has(item.id)) alpha = 0.25
         else if (drag?.mode === 'row' && drag.sourceGroupId === item.group) alpha = 0.25
         else if (dimmed) alpha = 0.3
         ctx.globalAlpha = alpha
@@ -480,7 +550,7 @@ export default function CanvasGantt({
         ctx.fillRect(0, srcY, W, ROW_H)
       }
 
-      if (dragOv.mode === 'puck') {
+      if (dragOv.mode === 'puck' || dragOv.mode === 'multi') {
         // Ambient hint on all valid rows (except origin and current target)
         for (const vi of dragOv.validRows) {
           if (vi === dragOv.originRow || vi === dragOv.targetRow) continue
@@ -573,6 +643,19 @@ export default function CanvasGantt({
           }
         }
       }
+    }
+
+    // --- Marquee selection rectangle ---
+    const mg = gestureRef.current
+    if (mg.state === 'selecting') {
+      const mRect = canvasRef.current!.getBoundingClientRect()
+      const mx1 = mg.startX - mRect.left, my1 = mg.startY - mRect.top
+      const mx2 = mg.selectEndX - mRect.left, my2 = mg.selectEndY - mRect.top
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.08)'
+      ctx.fillRect(Math.min(mx1, mx2), Math.min(my1, my2), Math.abs(mx2 - mx1), Math.abs(my2 - my1))
+      ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)'
+      ctx.lineWidth = 1
+      ctx.strokeRect(Math.min(mx1, mx2), Math.min(my1, my2), Math.abs(mx2 - mx1), Math.abs(my2 - my1))
     }
 
     // Re-draw header on top to cover items that scroll behind it
@@ -810,7 +893,7 @@ export default function CanvasGantt({
           speed = (depth / EDGE_ZONE) * MAX_SCROLL_SPEED
         }
 
-        if (speed !== 0 && (g.state === 'dragging-puck' || g.state === 'dragging-row')) {
+        if (speed !== 0 && (g.state === 'dragging-puck' || g.state === 'dragging-row' || g.state === 'dragging-multi')) {
           scrollYRef.current = Math.max(0, Math.min(maxSY, scrollYRef.current + speed))
           if (sidebarRef.current) sidebarRef.current.scrollTop = scrollYRef.current
           // Recompute target row at current mouse position
@@ -922,6 +1005,20 @@ export default function CanvasGantt({
             tailItemIds: null,
           }
           canvas.style.cursor = 'grabbing'
+        } else if (g.hitItem && marqueeSet.has(g.hitItem.id) && Math.abs(dy) > Math.abs(dx)) {
+          // Multi-puck drag (marquee-selected group)
+          g.state = 'dragging-multi'
+          const validRows = findValidDropRowsForGroup(marqueeSet, g.hitGroupId, groups, itemsByGroup)
+          dragRef.current = {
+            mode: 'multi',
+            item: g.hitItem,
+            sourceGroupId: g.hitGroupId,
+            originRow: g.hitRow,
+            targetRow: -1,
+            validRows,
+            tailItemIds: marqueeSet,
+          }
+          canvas.style.cursor = 'grabbing'
         } else if (g.hitItem && Math.abs(dy) > Math.abs(dx)) {
           // Canvas puck drag → puck mode
           g.state = 'dragging-puck'
@@ -937,17 +1034,30 @@ export default function CanvasGantt({
             tailItemIds: tailIds,
           }
           canvas.style.cursor = 'grabbing'
-        } else {
+        } else if (g.hitItem) {
+          // Horizontal drag on a puck → panning
           g.state = 'panning'
           panAnchor.current = { x: g.startX, startMs: viewRef.current.start, endMs: viewRef.current.end }
           canvas.style.cursor = 'grabbing'
+        } else {
+          // Empty space drag → marquee selection
+          g.state = 'selecting'
+          g.selectEndX = e.clientX
+          g.selectEndY = e.clientY
+          canvas.style.cursor = 'crosshair'
         }
       }
 
-      if (g.state === 'dragging-puck' || g.state === 'dragging-row') {
+      if (g.state === 'dragging-puck' || g.state === 'dragging-row' || g.state === 'dragging-multi') {
         if (dragRef.current) dragRef.current.targetRow = getRowAtY(e.clientY)
         autoScrollRef.current.mouseY = e.clientY
         startAutoScroll()
+        scheduleDraw()
+      }
+
+      if (g.state === 'selecting') {
+        g.selectEndX = e.clientX
+        g.selectEndY = e.clientY
         scheduleDraw()
       }
 
@@ -984,6 +1094,39 @@ export default function CanvasGantt({
         }
         dragRef.current = null
         scheduleDraw()
+      } else if (g.state === 'dragging-multi') {
+        const dr = dragRef.current
+        if (dr && dr.targetRow >= 0 && dr.targetRow !== dr.originRow && dr.validRows.has(dr.targetRow)) {
+          const tg = groups[dr.targetRow]
+          if (tg && !tg._isFleetHeader) {
+            onMultiItemMove(dr.sourceGroupId, tg.id, Array.from(dr.tailItemIds ?? []))
+          }
+        }
+        dragRef.current = null
+        scheduleDraw()
+      } else if (g.state === 'selecting') {
+        // Convert marquee to time range and find overlapping pucks on the hit row
+        const rect = canvas.getBoundingClientRect()
+        const { start: vStart, end: vEnd } = viewRef.current
+        const msPerPx = (vEnd - vStart) / rect.width
+        const x1 = Math.min(g.startX, g.selectEndX) - rect.left
+        const x2 = Math.max(g.startX, g.selectEndX) - rect.left
+        const t1 = vStart + x1 * msPerPx
+        const t2 = vStart + x2 * msPerPx
+        const rowGroup = g.hitRow >= 0 && g.hitRow < groups.length ? groups[g.hitRow] : null
+        if (rowGroup && !rowGroup._isFleetHeader) {
+          const gItems = itemsByGroup.get(rowGroup.id) ?? []
+          const hit = gItems.filter(it => it.start_time < t2 && it.end_time > t1)
+          if (hit.length > 1) {
+            onMultiSelect(hit.map(it => it.id))
+          } else if (hit.length === 1) {
+            onItemSelect(hit[0].id)
+          } else {
+            onItemDeselect()
+          }
+        } else {
+          onItemDeselect()
+        }
       } else if (g.state === 'dragging-row') {
         const dr = dragRef.current
         if (dr && dr.targetRow >= 0 && dr.targetRow !== dr.originRow) {
@@ -1019,7 +1162,7 @@ export default function CanvasGantt({
       window.removeEventListener('mousemove', onMove)
       window.removeEventListener('mouseup', onUp)
     }
-  }, [groups, itemsByGroup, hitTest, getRowAtY, scheduleDraw, onViewChange, onItemSelect, onItemDeselect, onItemMove, onLineBreak, onGroupSelect, dataStart, dataEnd, clampView])
+  }, [groups, itemsByGroup, hitTest, getRowAtY, scheduleDraw, onViewChange, onItemSelect, onItemDeselect, onItemMove, onLineBreak, onMultiSelect, onMultiItemMove, onGroupSelect, marqueeSet, dataStart, dataEnd, clampView])
 
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (gestureRef.current.state !== 'idle') { setTooltip(null); return }
