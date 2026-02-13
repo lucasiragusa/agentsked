@@ -21,6 +21,7 @@ interface Props {
   initialStart: number
   initialEnd: number
   selectedItems: (string | number)[]
+  highlightedItems?: string[]
   onItemSelect: (id: string) => void
   onItemDeselect: () => void
   onToggleFleet: (fleet: string) => void
@@ -108,7 +109,7 @@ function computeTailIds(
 
 export default function CanvasGantt({
   groups, items, initialStart, initialEnd,
-  selectedItems, onItemSelect, onItemDeselect,
+  selectedItems, highlightedItems = [], onItemSelect, onItemDeselect,
   onToggleFleet, onGroupSelect, onItemMove, onLineBreak, onViewChange,
 }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -162,6 +163,7 @@ export default function CanvasGantt({
   }, [items])
 
   const selectedSet = useMemo(() => new Set(selectedItems), [selectedItems])
+  const highlightedSet = useMemo(() => new Set(highlightedItems), [highlightedItems])
 
   const { dataStart, dataEnd } = useMemo(() => {
     if (items.length === 0) return { dataStart: initialStart, dataEnd: initialEnd }
@@ -210,6 +212,7 @@ export default function CanvasGantt({
     const msPerPx = (vEnd - vStart) / W
     const sY = scrollYRef.current
     const hasSelection = selectedSet.size > 0
+    const hasHighlight = highlightedSet.size > 0
 
     // --- Time grid interval ---
     const span = vEnd - vStart
@@ -325,8 +328,9 @@ export default function CanvasGantt({
         const x = (item.start_time - vStart) / msPerPx
         const w = Math.max(2, (item.end_time - item.start_time) / msPerPx)
         const isMaint = item._type === 'maintenance'
-        const dimmed = hasSelection && !selectedSet.has(item.id)
         const selected = selectedSet.has(item.id)
+        const highlighted = highlightedSet.has(item.id)
+        const dimmed = !selected && !highlighted && (hasSelection || hasHighlight)
 
         const drag = dragRef.current
         let alpha = 1
@@ -345,9 +349,18 @@ export default function CanvasGantt({
           ctx.strokeStyle = '#00E5CC'
           ctx.lineWidth = 2
           ctx.stroke()
-          // Glow
           ctx.shadowColor = 'rgba(0,229,204,0.4)'
           ctx.shadowBlur = 8
+          ctx.stroke()
+          ctx.shadowBlur = 0
+        } else if (highlighted) {
+          const t = (Date.now() % 2000) / 2000
+          const pulse = 0.3 + 0.4 * (0.5 + 0.5 * Math.sin(t * Math.PI * 2))
+          ctx.strokeStyle = '#00E5CC'
+          ctx.lineWidth = 2
+          ctx.stroke()
+          ctx.shadowColor = `rgba(0, 229, 204, ${pulse})`
+          ctx.shadowBlur = 12
           ctx.stroke()
           ctx.shadowBlur = 0
         } else {
@@ -588,7 +601,7 @@ export default function CanvasGantt({
       roundRect(ctx, thumbX, trackY, thumbW, SCROLLBAR_H, 4)
       ctx.fill()
     }
-  }, [groups, itemsByGroup, selectedSet, dataStart, dataEnd])
+  }, [groups, itemsByGroup, selectedSet, highlightedSet, dataStart, dataEnd])
 
   const scheduleDraw = useCallback(() => {
     if (rafId.current) return
@@ -633,6 +646,19 @@ export default function CanvasGantt({
     ro.observe(canvas)
     return () => ro.disconnect()
   }, [draw])
+
+  // --- Pulse animation for highlighted items ---
+  useEffect(() => {
+    if (highlightedSet.size === 0) return
+    let running = true
+    const tick = () => {
+      if (!running) return
+      draw()
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+    return () => { running = false }
+  }, [highlightedSet.size > 0, draw]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // --- Wheel: vertical scroll, horizontal pan, zoom ---
   useEffect(() => {

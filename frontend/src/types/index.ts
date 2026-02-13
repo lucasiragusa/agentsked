@@ -40,6 +40,73 @@ export interface ToolCall {
   status: 'pending' | 'running' | 'completed' | 'failed'
 }
 
+// --- Agent SSE message types ---
+
+export interface AgentTextBlock {
+  type: 'text'
+  text: string
+}
+
+export interface AgentThinkingBlock {
+  type: 'thinking'
+  thinking: string
+}
+
+export interface AgentToolUseBlock {
+  type: 'tool_use'
+  id: string
+  name: string
+  input: Record<string, unknown>
+}
+
+export interface AgentToolResultBlock {
+  type: 'tool_result'
+  tool_use_id: string
+  content: string
+  is_error: boolean
+}
+
+export type AgentContentBlock =
+  | AgentTextBlock
+  | AgentThinkingBlock
+  | AgentToolUseBlock
+  | AgentToolResultBlock
+
+export interface AgentAssistantMessage {
+  type: 'assistant'
+  content: AgentContentBlock[]
+  model: string
+}
+
+export interface AgentResultMessage {
+  type: 'result'
+  subtype: string
+  is_error: boolean
+  result: string | null
+  duration_ms: number
+  num_turns: number
+  total_cost_usd: number | null
+}
+
+export interface AgentErrorMessage {
+  type: 'error'
+  message: string
+}
+
+export type AgentSSEMessage =
+  | AgentAssistantMessage
+  | AgentResultMessage
+  | AgentErrorMessage
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  blocks: AgentContentBlock[]
+  timestamp: number
+}
+
+// --- Gantt types ---
+
 export interface GanttGroup {
   [key: string]: unknown
   id: string

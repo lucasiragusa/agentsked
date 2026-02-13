@@ -21,9 +21,10 @@ function fleetLabel(acType: string): string {
 interface RotationChartProps {
   scheduleId: string | null
   onScheduleLoaded: (id: string) => void
+  highlightedFlights?: string[]
 }
 
-export default function RotationChart({ scheduleId, onScheduleLoaded }: RotationChartProps) {
+export default function RotationChart({ scheduleId, onScheduleLoaded, highlightedFlights = [] }: RotationChartProps) {
   const {
     groups, items, unrotatedFlights, dateRange,
     loading, error, scheduleId: loadedId, setItems, setGroups,
@@ -272,6 +273,7 @@ export default function RotationChart({ scheduleId, onScheduleLoaded }: Rotation
         initialStart={visibleStart}
         initialEnd={visibleEnd}
         selectedItems={selectedItems}
+        highlightedItems={highlightedFlights}
         onItemSelect={handleItemSelect}
         onItemDeselect={handleItemDeselect}
         onToggleFleet={toggleFleet}
