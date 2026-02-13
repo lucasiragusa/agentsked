@@ -38,6 +38,16 @@ export default function RotationChart({ scheduleId, onScheduleLoaded, highlighte
   const [collapsedFleets, setCollapsedFleets] = useState<Set<string>>(new Set())
   const [snackbar, setSnackbar] = useState<{ open: boolean; message: string }>({ open: false, message: '' })
 
+  // Auto-remove empty rows after moves
+  useEffect(() => {
+    if (items.length === 0) return
+    const occupied = new Set(items.map(it => it.group))
+    setGroups(prev => {
+      const filtered = prev.filter(g => occupied.has(g.id))
+      return filtered.length === prev.length ? prev : filtered
+    })
+  }, [items, setGroups])
+
   const handleItemMove = useCallback((sourceGroupId: string, targetGroupId: string, fromItemId?: string) => {
     const srcLabel = groups.find(g => g.id === sourceGroupId)?.title ?? sourceGroupId
     const tgtLabel = groups.find(g => g.id === targetGroupId)?.title ?? targetGroupId
